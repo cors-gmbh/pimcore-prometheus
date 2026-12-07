@@ -3,160 +3,64 @@
 CORS Prometheus Bundle
 --------
 
-Exposes Pimcore metrics to Prometheus:
+Exposes Pimcore metrics at `/metrics` in the Prometheus text format, so you can scrape and alert on installed
+bundle versions, sites, table sizes and Messenger throughput of a Pimcore installation.
 
- - installed bundles and their versions
- - Pimcore sites
- - database tables and their row counts, the Pimcore and the MySQL version
- - processed and failed Symfony Messenger messages
+> [!NOTE]
+> Branch `2026.x` is for Pimcore 2026. For Pimcore 11 and 12 use branch `12.x`.
 
-> **Branch 2026.x is Pimcore 2026.x.** For Pimcore 11 and 12 use branch `12.x`.
+## Features
 
-# Installation
+- Pimcore and MySQL version
+- Installed bundles with version, Composer package and install state
+- Pimcore sites with their domains and root document
+- Row count of every database table
+- Processed and failed Symfony Messenger messages per bus
+- Custom metrics through tagged collector services
 
-## 1. Require the bundle
+## Requirements
 
-```bash
-composer require cors/prometheus
-```
+- PHP 8.4 or 8.5
+- Pimcore 2026.2 or later
+- `coreshop/registry` 2026.2 or later (installed as a dependency)
+- Redis and PHP's `redis` extension, if you want the Messenger counters (see [Configuration](docs/01-configuration.md))
 
-## 2. `config/bundles.php` — register the bundle
+## Installation
 
-```php
-return [
-    // …
-    \CORS\Bundle\PrometheusBundle\CORSPrometheusBundle::class => ['all' => true],
-];
-```
+1. Install the bundle:
 
-## 3. Import the route
+   ```bash
+   composer require cors/prometheus:^2026.1
+   ```
 
-```yaml
-# config/routes.yaml
-_cors_prometheus:
-    resource: "@CORSPrometheusBundle/Resources/config/routing.yaml"
-```
+2. Register the bundle in `config/bundles.php`:
 
-This registers the route `cors_prometheus` at `/metrics`. The bundle never registers it on its
-own, so the endpoint only exists in projects that import it.
+   ```php
+   return [
+       // ...
+       CORS\Bundle\PrometheusBundle\CORSPrometheusBundle::class => ['all' => true],
+   ];
+   ```
 
-## 4. Configure a storage
+3. Import the route. The bundle never registers `/metrics` on its own, so the endpoint only exists in projects
+   that import it:
 
-The storage holds what has to outlive a request: the Messenger counters, written by the worker
-processes. The bundle defaults to `Prometheus\Storage\InMemory`, which loses them with every
-worker. Point the storage at a Redis instance shared by the web and the worker containers:
+   ```yaml
+   # config/routes.yaml
+   _cors_prometheus:
+       resource: "@CORSPrometheusBundle/Resources/config/routing.yaml"
+   ```
 
-```yaml
-# config/services.yaml
-services:
-    Prometheus\Storage\Adapter:
-        factory: [ 'CORS\Bundle\PrometheusBundle\StorageFactory', 'create' ]
-        arguments:
-            $dsn: 'redis://redis:6379'
-```
+4. Point the metrics storage at a Redis instance shared by web and worker containers, and restrict access to
+   `/metrics`. Both are described in [Configuration](docs/01-configuration.md).
 
-`StorageFactory` accepts `redis:` DSNs only (anything Symfony's `RedisAdapter` understands,
-e.g. `redis://redis:6379?auth=password`) and prefixes all keys with `prom_`.
+## Documentation
 
-The collector metrics (bundles, sites, tables, versions) never go into the storage. They are
-collected anew for every `/metrics` request, so a bundle update or a dropped table leaves no
-outdated series behind. `cors_pimcore_*` gauges that earlier versions of the bundle wrote into
-Redis are ignored.
+- [Configuration](docs/01-configuration.md) – Redis storage, protecting the endpoint, Messenger buses.
+- [Metrics](docs/02-metrics.md) – every exported metric with its labels.
+- [Custom collectors](docs/03-custom-collectors.md) – add your own metrics.
 
-# Access control
-
-`/metrics` has no authentication of its own. Make sure it is not reachable from the public,
-for example in nginx:
-
-```nginx
-location ~* /metrics {
-    deny all;
-    return 403;
-}
-```
-
-Or protect it with a key that your Prometheus scraper sends along:
-
-```php
-<?php
-
-declare(strict_types=1);
-
-namespace App\EventListener;
-
-use Symfony\Component\EventDispatcher\EventSubscriberInterface;
-use Symfony\Component\HttpKernel\Event\RequestEvent;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\KernelEvents;
-
-final class MetricsListener implements EventSubscriberInterface
-{
-    public static function getSubscribedEvents(): array
-    {
-        return [
-            KernelEvents::REQUEST => 'request',
-        ];
-    }
-
-    public function request(RequestEvent $event): void
-    {
-        if ('cors_prometheus' !== $event->getRequest()->attributes->get('_route')) {
-            return;
-        }
-
-        if ($event->getRequest()->query->get('apiKey') !== 'your-super-secret-key') {
-            throw new NotFoundHttpException();
-        }
-    }
-}
-```
-
-# Metrics
-
-All gauges live in the namespace `cors_pimcore` and carry the labels `env` (the kernel
-environment), `exporter` (`cors`) and `type`, plus the labels listed here:
-
-| Metric | Labels | Source |
-| --- | --- | --- |
-| `cors_pimcore_pimcore_version` | `version` | `PimcoreMetrics` |
-| `cors_pimcore_mysql_version` | `version` | `PimcoreMetrics` |
-| `cors_pimcore_table_<table>` (value: row count) | — | `PimcoreMetrics` |
-| `cors_pimcore_bundle_<bundle>` | `name`, `version`, `class`, `installed`, `composer_package`, `composer_version`, … | `BundleMetrics` |
-| `cors_pimcore_site_<main_domain>` | `main_domain`, `domains`, `root_document`, … | `SitesMetrics` |
-
-The row counts come from `information_schema.TABLES` and are estimates for InnoDB tables.
-
-## Messenger
-
-`PrometheusMiddleware` counts every message a worker receives, per bus: `<bus>_message` and, for
-messages whose handler throws, `<bus>_message_error`, both with the labels `message` (class
-name) and `label` (short class name). Dots and dashes in the bus name become underscores.
-
-The bundle adds the middleware to the buses `coreshop.bus` and `messenger.bus.pimcore-core`.
-For any other bus, add it in your messenger configuration:
-
-```yaml
-framework:
-    messenger:
-        buses:
-            messenger.bus.default:
-                middleware:
-                    - 'CORS\Bundle\PrometheusBundle\Messenger\PrometheusMiddleware'
-```
-
-## Custom metrics
-
-Implement `CORS\Bundle\PrometheusBundle\Metrics\MetricsCollectorInterface`, return a list of
-`Metric` objects from `collect()` and tag the service:
-
-```yaml
-services:
-    App\Metrics\OrderMetrics:
-        tags:
-            - { name: cors.metrics_collector, type: orders }
-```
-
-# Development
+## Development
 
 The repository doubles as a runnable Pimcore application on **Pimcore 2026 with Studio** (the
 CORS bundle template: `Kernel.php`, `bin/console`, `config/`, `dev/`, `docker-compose.yaml`
