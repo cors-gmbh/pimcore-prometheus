@@ -1,0 +1,57 @@
+# Repo-specific configuration of the Behat test app (features/, tests/Behat) on the CoreShop testing kit. Lives next
+# to the synced config.yaml so that the synced file stays byte-identical to its template. The metrics storage of the
+# test app is set in config/services_test.yaml, which the kernel loads after config/services.yaml.
+# Docs: docs/running-the-tests.md
+imports:
+    # Isolation of the parallel lanes (no effect without the lane variables, e.g. in CI)
+    - { resource: ../../../vendor/coreshop/core-shop/src/CoreShop/Bundle/TestBundle/Resources/config/app/lanes.php }
+    - { resource: ../../../tests/Behat/Resources/config/services.yml }
+
+parameters:
+    # The synced test/config.yaml pins pimcore.encryption.secret to a dummy key; Pimcore validates the
+    # product key against this parameter, so the registered secret must win (files load alphabetically).
+    pimcore.encryption.secret: '%env(PIMCORE_ENCRYPTION_SECRET)%'
+
+# Fallback for runs that export no PIMCORE_OPENSEARCH_DSN — the DSN itself
+# cannot be set here, the Generic Data Index bundle re-declares it from the
+# environment in its prepend() and that wins over app config.
+pimcore_open_search_client:
+    clients:
+        default:
+            hosts: ['http://127.0.0.1:9200']
+
+framework:
+    session:
+        handler_id: ~
+        storage_factory_id: session.storage.factory.mock_file
+        name: MOCKSESSID
+        gc_probability: null
+    cache:
+        app: cache.adapter.filesystem
+    messenger:
+        transports:
+            # A real queue: the scenarios consume it with messenger:consume inside the Behat process
+            # (tests/Behat/Service/MessengerWorker.php), so the middleware sees received, failed and retried
+            # deliveries exactly as in a worker. One retry without delay.
+            prometheus_behat:
+                dsn: 'doctrine://default?queue_name=prometheus_behat'
+                retry_strategy:
+                    max_retries: 1
+                    delay: 0
+            prometheus_behat_sync: 'sync://'
+        routing:
+            'CORS\Bundle\PrometheusBundle\Behat\Messenger\QueuedMessage': prometheus_behat
+            'CORS\Bundle\PrometheusBundle\Behat\Messenger\SyncMessage': prometheus_behat_sync
+            # UnroutedMessage has no transport: its handler runs right in dispatch()
+        buses:
+            # A bus of the test app with dots and dashes in its name, which the middleware turns into underscores.
+            # The bundle adds the middleware to coreshop.bus and messenger.bus.pimcore-core itself.
+            behat.prometheus-bus:
+                middleware:
+                    - 'CORS\Bundle\PrometheusBundle\Messenger\PrometheusMiddleware'
+
+# The kit's web servers run without the debug kernel: Pimcore's full page cache would serve cached pages to other
+# sessions.
+pimcore:
+    full_page_cache:
+        enabled: false

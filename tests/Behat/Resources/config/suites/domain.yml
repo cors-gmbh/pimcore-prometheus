@@ -1,0 +1,48 @@
+# Domain suites (profile `default`, features/domain): no browser. The metrics endpoint is requested through the HTTP
+# kernel of the test app inside the Behat process (MetricsEndpointContext), which covers routing, firewalls, listeners,
+# controller and response; the bundle has no Studio part and renders no pages, so there is no other profile.
+default:
+    suites:
+        domain_prometheus_endpoint:
+            contexts: &domain_contexts
+                - CoreShop\Bundle\TestBundle\Context\Hook\DoctrineORMContext
+                - CoreShop\Bundle\TestBundle\Context\Hook\PimcoreDaoContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Hook\PrometheusContext
+
+                - CoreShop\Bundle\TestBundle\Context\Transform\SharedStorageContext
+                - CoreShop\Bundle\TestBundle\Context\Transform\DocumentContext
+                - CoreShop\Bundle\TestBundle\Context\Transform\SiteContext
+
+                - CoreShop\Bundle\TestBundle\Context\Setup\DocumentContext
+                - CoreShop\Bundle\TestBundle\Context\Setup\SiteContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Setup\SiteContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Setup\MetricsContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Setup\DatabaseContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Setup\BundleContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Setup\MessengerContext
+
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Domain\MetricsEndpointContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Domain\StorageFactoryContext
+                - CORS\Bundle\PrometheusBundle\Behat\Context\Domain\CollectorRegistrationContext
+            filters:
+                tags: "@domain&&@prometheus_endpoint"
+
+        domain_prometheus_collectors:
+            contexts: *domain_contexts
+            filters:
+                tags: "@domain&&@prometheus_collectors"
+
+        domain_prometheus_custom_collectors:
+            contexts: *domain_contexts
+            filters:
+                tags: "@domain&&@prometheus_custom_collectors"
+
+        domain_prometheus_messenger:
+            contexts: *domain_contexts
+            filters:
+                tags: "@domain&&@prometheus_messenger"
+
+        domain_prometheus_storage:
+            contexts: *domain_contexts
+            filters:
+                tags: "@domain&&@prometheus_storage"
