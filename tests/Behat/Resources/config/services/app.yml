@@ -1,0 +1,17 @@
+# Services of the test app that stand for what a project adds to the bundle: two custom metrics collectors (one with
+# a type, one without) and the handler of the messages of the scenarios.
+services:
+    _defaults:
+        public: true
+
+    CORS\Bundle\PrometheusBundle\Behat\Metrics\ScenarioMetricsCollector:
+        tags:
+            - { name: cors.metrics_collector, type: scenario }
+
+    CORS\Bundle\PrometheusBundle\Behat\Metrics\WarehouseMetrics:
+        tags:
+            - { name: cors.metrics_collector }
+
+    CORS\Bundle\PrometheusBundle\Behat\Messenger\BehatMessageHandler:
+        tags:
+            - { name: messenger.message_handler, handles: CORS\Bundle\PrometheusBundle\Behat\Messenger\BehatMessage }

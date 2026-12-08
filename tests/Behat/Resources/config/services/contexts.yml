@@ -1,0 +1,87 @@
+services:
+    _defaults:
+        public: true
+
+    # Services
+
+    # Test environment only: the Behat workflow of CI runs coreshop:install, see the class.
+    CORS\Bundle\PrometheusBundle\Behat\Command\CoreShopInstallPlaceholderCommand:
+        public: false
+        tags:
+            - { name: console.command }
+
+    CORS\Bundle\PrometheusBundle\Behat\Service\MessengerWorker:
+        arguments:
+            - '@kernel'
+            - '@doctrine.dbal.default_connection'
+
+    CORS\Bundle\PrometheusBundle\Behat\Service\ValuePlaceholders:
+        arguments:
+            - '@doctrine.dbal.default_connection'
+
+    # Hooks
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Hook\PrometheusContext:
+        arguments:
+            - '@CORS\Bundle\PrometheusBundle\Behat\Service\MessengerWorker'
+            - '@doctrine.dbal.default_connection'
+        tags:
+            - { name: fob.context_service }
+
+    # Setup
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Setup\MetricsContext:
+        arguments:
+            - '@CORS\Bundle\PrometheusBundle\Behat\Metrics\ScenarioMetricsCollector'
+            - '@Prometheus\CollectorRegistry'
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Setup\DatabaseContext:
+        arguments:
+            - '@doctrine.dbal.default_connection'
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Setup\BundleContext:
+        arguments:
+            - '@doctrine.dbal.default_connection'
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Setup\SiteContext:
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Setup\MessengerContext:
+        arguments:
+            - !service_locator
+                messenger.bus.pimcore-core: '@messenger.bus.pimcore-core'
+                coreshop.bus: '@coreshop.bus'
+                behat.prometheus-bus: '@behat.prometheus-bus'
+            - '@CORS\Bundle\PrometheusBundle\Behat\Service\MessengerWorker'
+            - '@CORS\Bundle\PrometheusBundle\Behat\Messenger\BehatMessageHandler'
+        tags:
+            - { name: fob.context_service }
+
+    # Domain
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Domain\MetricsEndpointContext:
+        arguments:
+            - '@kernel'
+            - '@CORS\Bundle\PrometheusBundle\Behat\Service\ValuePlaceholders'
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Domain\StorageFactoryContext:
+        tags:
+            - { name: fob.context_service }
+
+    CORS\Bundle\PrometheusBundle\Behat\Context\Domain\CollectorRegistrationContext:
+        arguments:
+            - '@service_container'
+            - '@cors.registry.metrics_collector'
+            - '@doctrine.dbal.default_connection'
+            - '@Pimcore\Extension\Bundle\PimcoreBundleManager'
+        tags:
+            - { name: fob.context_service }

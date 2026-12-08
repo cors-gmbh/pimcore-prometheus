@@ -1,0 +1,8 @@
+# Test environment only (Behat, docs/running-the-tests.md). Loaded by the kernel after config/services.yaml, which
+# points the metrics storage at the Redis of the dev stack: neither the Behat runs nor CI have a Redis server. The test
+# app uses the bundle's own default instead, the in-memory storage. It is not wiped: FriendsOfBehat boots the kernel
+# anew for every scenario, which gives every scenario a fresh storage (see tests/Behat/Context/Hook/PrometheusContext.php).
+# StorageFactory itself is covered by features/domain/storage/storage.feature.
+services:
+    Prometheus\Storage\Adapter:
+        class: Prometheus\Storage\InMemory

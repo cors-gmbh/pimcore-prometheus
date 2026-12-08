@@ -110,6 +110,8 @@ vendor/bin/phpstan analyse
 vendor/bin/psalm
 ```
 
+The Behat features run on CoreShop's testing kit, see [Running the Tests](./docs/running-the-tests.md).
+
 ## License
 
 [MIT](https://opensource.org/license/mit), see [LICENSE.md](LICENSE.md).
